@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Intranet Login</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+
+<body class="bg-gray-100 min-h-screen flex items-center justify-center p-4">
+
+    <div id="auth-container" class="bg-white rounded-xl shadow-lg p-8 w-full max-w-sm">
+
+        <!-- Login / Register Form -->
+        <div id="form-container" class="space-y-6">
+            <h2 id="form-title" class="text-3xl font-bold text-center text-gray-800">Iniciar Sesión</h2>
+            <div id="error-message" class="text-center text-red-500 font-medium"></div>
+
+            <!-- Google Sign-In Button -->
+            <div class="flex flex-col items-center">
+                <div id="g_id_onload" data-client_id="TU_CLIENT_ID_DE_GOOGLE" data-callback="handleCredentialResponse" data-auto_prompt="false"></div>
+                <div class="g_id_signin" data-type="standard" data-size="large" data-theme="outline" data-text="sign_in_with" data-shape="rectangular" data-logo_alignment="left"></div>
+                <div class="mt-4 text-sm text-gray-500">o</div>
+            </div>
+
+            <!-- Email and Password Form -->
+            <form id="email-form" class="space-y-4">
+                <div>
+                    <input type="email" id="email" placeholder="Correo Electrónico" class="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500" required>
+                </div>
+                <div>
+                    <input type="password" id="password" placeholder="Contraseña" class="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-indigo-500" required>
+                </div>
+                <button type="submit" id="submit-button" class="w-full bg-indigo-600 text-white font-semibold py-2 rounded-md hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">Iniciar Sesión</button>
+            </form>
+
+            <div class="text-center text-sm">
+                <button id="toggle-form-btn" class="text-indigo-600 hover:text-indigo-800 focus:outline-none">¿No tienes cuenta? Regístrate</button>
+            </div>
+        </div>
+
+        <!-- User Profile Section -->
+        <div id="profile-container" class="hidden space-y-4 text-center">
+            <h2 class="text-3xl font-bold text-gray-800">Bienvenido</h2>
+            <div id="user-info" class="text-lg text-gray-700"></div>
+            <div class="space-y-2">
+                <p id="user-roles" class="text-sm font-semibold text-gray-600">Roles: </p>
+                <p id="user-permissions" class="text-sm font-semibold text-gray-600">Permisos: </p>
+            </div>
+            <button id="logout-btn" class="w-full bg-red-600 text-white font-semibold py-2 rounded-md hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-500">Cerrar Sesión</button>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const backendUrl = "TU_BACKEND_URL"; // Reemplazar con la URL de tu backend
+            
+            const authContainer = document.getElementById('auth-container');
+            const formContainer = document.getElementById('form-container');
+            const profileContainer = document.getElementById('profile-container');
+            const formTitle = document.getElementById('form-title');
+            const submitButton = document.getElementById('submit-button');
+            const toggleFormBtn = document.getElementById('toggle-form-btn');
+            const emailForm = document.getElementById('email-form');
+            const emailInput = document.getElementById('email');
+            const passwordInput = document.getElementById('password');
+            const errorMessage = document.getElementById('error-message');
+            const userInfo = document.getElementById('user-info');
+            const userRoles = document.getElementById('user-roles');
+            const userPermissions = document.getElementById('user-permissions');
+            const logoutBtn = document.getElementById('logout-btn');
+
+            let isRegisterMode = false;
+
+            // Mostrar el estado de la UI (login/registro vs. perfil de usuario)
+            const showUI = (loggedIn) => {
+                if (loggedIn) {
+                    formContainer.classList.add('hidden');
+                    profileContainer.classList.remove('hidden');
+                } else {
+                    formContainer.classList.remove('hidden');
+                    profileContainer.classList.add('hidden');
+                }
+            };
+
+            // Mostrar mensajes de error
+            const showMessage = (message, type = 'error') => {
+                errorMessage.textContent = message;
+                errorMessage.classList.remove('text-red-500', 'text-green-500');
+                if (type === 'error') {
+                    errorMessage.classList.add('text-red-500');
+                } else {
+                    errorMessage.classList.add('text-green-500');
+                }
+            };
+
+            // Manejar la respuesta del servidor después de login/register
+            const handleAuthResponse = async (response) => {
+                const data = await response.json();
+                if (response.ok) {
+                    localStorage.setItem('token', data.token);
+                    await getProfile();
+                } else {
+                    showMessage(data.message || data.error || 'Error al conectar con el backend. Por favor, asegúrate de que el servidor esté funcionando.');
+                }
+            };
+
+            // Alternar entre registro y login
+            toggleFormBtn.addEventListener('click', () => {
+                isRegisterMode = !isRegisterMode;
+                if (isRegisterMode) {
+                    formTitle.textContent = 'Registrarse';
+                    submitButton.textContent = 'Crear Cuenta';
+                    toggleFormBtn.textContent = '¿Ya tienes una cuenta? Inicia Sesión';
+                } else {
+                    formTitle.textContent = 'Iniciar Sesión';
+                    submitButton.textContent = 'Iniciar Sesión';
+                    toggleFormBtn.textContent = '¿No tienes cuenta? Regístrate';
+                }
+                showMessage(''); // Limpiar mensajes
+            });
+
+            // Manejar el submit del formulario de email y contraseña
+            emailForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const email = emailInput.value;
+                const password = passwordInput.value;
+                const url = isRegisterMode ? `${backendUrl}/register` : `${backendUrl}/login`;
+                const body = { email, password };
+
+                if (isRegisterMode) {
+                    body.nombre = email.split('@')[0]; // Ejemplo simple de nombre de usuario
+                }
+
+                try {
+                    const response = await fetch(url, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(body),
+                    });
+                    await handleAuthResponse(response);
+                } catch (error) {
+                    console.error('Error al conectar con el backend:', error);
+                    showMessage('Error al conectar con el backend. Por favor, asegúrate de que el servidor esté funcionando.');
+                }
+            });
+
+            // Manejar la respuesta del login de Google
+            window.handleCredentialResponse = async (response) => {
+                const idToken = response.credential;
+                try {
+                    const res = await fetch(`${backendUrl}/login/google`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ token: idToken }),
+                    });
+                    await handleAuthResponse(res);
+                } catch (error) {
+                    console.error('Error al conectar con el backend:', error);
+                    showMessage('Error al conectar con el backend. Por favor, asegúrate de que el servidor esté funcionando.');
+                }
+            };
+
+            // Obtener el perfil del usuario autenticado
+            const getProfile = async () => {
+                const token = localStorage.getItem('token');
+                if (!token) {
+                    showUI(false);
+                    return;
+                }
+
+                try {
+                    const response = await fetch(`${backendUrl}/api/me`, {
+                        headers: { 'Authorization': `Bearer ${token}` }
+                    });
+                    const data = await response.json();
+                    if (response.ok) {
+                        userInfo.innerHTML = `
+                            <p class="font-bold">${data.user.nombre}</p>
+                            <p>${data.user.email}</p>
+                        `;
+                        userRoles.innerHTML = `<strong>Roles:</strong> ${data.roles.join(', ') || 'N/A'}`;
+                        userPermissions.innerHTML = `<strong>Permisos:</strong> ${data.permissions.join(', ') || 'N/A'}`;
+                        showUI(true);
+                    } else {
+                        // El token no es válido o expiró, forzamos el logout
+                        localStorage.removeItem('token');
+                        showUI(false);
+                        showMessage(data.message || 'La sesión ha expirado. Por favor, vuelve a iniciar sesión.', 'error');
+                    }
+                } catch (error) {
+                    console.error('Error al obtener el perfil del usuario:', error);
+                    localStorage.removeItem('token');
+                    showUI(false);
+                    showMessage('Error al obtener el perfil. Intenta iniciar sesión de nuevo.', 'error');
+                }
+            };
+
+            // Manejar el cierre de sesión
+            logoutBtn.addEventListener('click', () => {
+                localStorage.removeItem('token');
+                showUI(false);
+                showMessage('Has cerrado sesión.', 'success');
+            });
+
+            // Verificar el estado de autenticación al cargar la página
+            getProfile();
+        });
+    </script>
+</body>
+
+</html>
